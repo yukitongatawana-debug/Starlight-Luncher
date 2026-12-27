@@ -1,36 +1,67 @@
-
-name: Build Starlight Launcher
+name: StarlightLauncher APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-22.04
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Setup JDK
-        uses: actions/setup-java@v4
+      - name: Locate Gradle root
+        run: |
+          APP=$(find . -type f -path '*/app_pojavlauncher/build.gradle' -print -quit)
+          ROOT=$(dirname "$(dirname "${APP:-./x/x}")")
+          for f in gradlew settings.gradle gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties app_pojavlauncher/build.gradle app_pojavlauncher/debug.keystore; do
+            if [ -z "$APP" ] || [ ! -f "$ROOT/$f" ]; then
+              echo "::error::Missing $f - the source was not fully committed"
+              git ls-files | cut -d/ -f1-2 | sort -u | head -60
+              exit 1
+            fi
+          done
+          echo "ROOT=$(realpath "$ROOT")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build APK
-        run: chmod +x gradlew && ./gradlew :app_pojavlauncher:assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: StarlightLauncher-APK
-          path: app_pojavlauncher/build/outputs/apk/debug/*.apk
+          validate-wrappers: false
+
+      - name: Get JRE 8 (bundled Java runtime)
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          repo: AngelAuraMC/angelauramc-openjdk-build
+          workflow: build.yml
+          branch: buildjre8
+          name: jre8-pojav
+          path: ${{ env.ROOT }}/app_pojavlauncher/src/main/assets/components/jre
+
+      - name: Build debug APK
+        run: |
+          cd "$ROOT"
+          bash scripts/languagelist_updater.sh
+          bash gradlew :app_pojavlauncher:assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarlightLauncher-debug
+          path: ${{ env.ROOT }}/app_pojavlauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
