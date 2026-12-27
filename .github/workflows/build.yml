@@ -1,0 +1,39 @@
+name: StarlightLauncher APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+      - uses: dawidd6/action-download-artifact@v9
+        with:
+          repo: AngelAuraMC/angelauramc-openjdk-build
+          workflow: build.yml
+          branch: buildjre8
+          name: jre8-pojav
+          path: app_pojavlauncher/src/main/assets/components/jre
+      - name: Build debug APK
+        shell: bash
+        run: |
+          bash scripts/languagelist_updater.sh
+          bash gradlew :app_pojavlauncher:assembleDebug --stacktrace 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StarlightLauncher-debug
+          path: app_pojavlauncher/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
