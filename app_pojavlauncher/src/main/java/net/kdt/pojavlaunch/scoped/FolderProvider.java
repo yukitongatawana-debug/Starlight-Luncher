@@ -115,6 +115,7 @@ public class FolderProvider extends DocumentsProvider {
         final File[] children = parent.listFiles();
         if(children == null) throw new FileNotFoundException("Unable to list files in "+parent.getAbsolutePath());
         for (File file : children) {
+            if (isProtected(file)) continue;
             includeFile(result, null, file);
         }
         // Set the notification URI as that's what the "Files" app will be listening to in case of file deletion
@@ -241,6 +242,7 @@ public class FolderProvider extends DocumentsProvider {
         final int MAX_SEARCH_RESULTS = 50;
         while (!pending.isEmpty() && result.getCount() < MAX_SEARCH_RESULTS) {
             final File file = pending.removeFirst();
+            if (isProtected(file)) continue;
             // Avoid directories outside the $HOME directory linked with symlinks (to avoid e.g. search
             // through the whole SD card).
             boolean isInsideHome;
@@ -310,6 +312,16 @@ public class FolderProvider extends DocumentsProvider {
      * @param docId  the document ID representing the desired file (may be null if given file)
      * @param file   the File object representing the desired file (may be null if given docID)
      */
+    // Hidden from file browsers only: the game still reads and writes these.
+    private static final java.util.Set<String> PROTECTED = new java.util.HashSet<>(java.util.Arrays.asList(
+            "assets", "libraries", "versions", "runtimes", "launcher_profiles.json"));
+
+    private static boolean isProtected(File file) {
+        File parent = file.getParentFile();
+        if (parent == null || !PROTECTED.contains(file.getName())) return false;
+        return parent.getName().equals(".minecraft") || parent.getAbsolutePath().equals(Tools.DIR_GAME_HOME);
+    }
+
     private void includeFile(MatrixCursor result, String docId, File file)
         throws FileNotFoundException {
         if (docId == null) {
